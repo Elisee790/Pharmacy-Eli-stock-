@@ -144,6 +144,36 @@
 
   </div>
 
+  <div class="page" id="page-orders">
+    <div class="card">
+      <h2>Order a prescription</h2>
+      <p style="background:#fff3cd; border-radius:8px; padding:10px; font-size:14px"><b>Test version.</b> Use only fake information for now. Do not use this in an emergency. Go to the nearest health facility instead.</p>
+      <input id="ordName" placeholder="Full name">
+      <input id="ordPhone" type="tel" placeholder="Phone number">
+      <textarea id="ordMedicines" placeholder="Medicines on the prescription (name, strength, how many)"></textarea>
+      <textarea id="ordAllergies" placeholder="Allergies (write 'none' if you have none)"></textarea>
+      <textarea id="ordOther" placeholder="Other medicines you take now"></textarea>
+      <select id="ordDelivery">
+        <option>Pickup</option>
+        <option>Delivery</option>
+      </select>
+      <label class="check"><input type="checkbox" id="ordConsent"> I agree that a pharmacist can see this information to review my request.</label>
+      <button onclick="sendOrder()">Send request</button>
+    </div>
+    <div class="card">
+      <h2>My requests</h2>
+      <button class="grey" onclick="loadMyOrders()">Refresh</button>
+      <div id="myOrders"></div>
+    </div>
+  </div>
+
+  <div class="page" id="page-inbox">
+    <div class="card">
+      <h2>Pharmacist inbox</h2>
+      <button class="grey" onclick="loadInbox()">Refresh</button>
+      <div id="inboxList"></div>
+    </div>
+  </div>
   <div class="page" id="page-account">
     <div class="card account">
       <h2>Account</h2>
