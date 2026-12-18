@@ -120,3 +120,9 @@ th { background: #0b6e4f; color: white; padding: 9px; text-align: left; }
 td { padding: 9px; border-bottom: 1px solid #e0e6ea; }
 .about p, .contact p, .account p, .auth p { line-height: 1.5; margin: 8px 0; }
 footer { text-align: center; padding: 16px; font-size: 12px; color: #37474f; }
+.tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.tabs button { flex: 1; background: #607d8b; }
+.tabs button.active { background: #0b6e4f; }
+.tabpane { display: none; }
+.tabpane.active { display: block; }
+.logo span { font-size: 17px; }
