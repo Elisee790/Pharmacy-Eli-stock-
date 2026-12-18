@@ -213,8 +213,21 @@ function showPage(id) {
   document.getElementById("menu").className = "";
   document.getElementById("menuButton").innerHTML = "&#9776;";
 
-  if (id !== "add") { stopScan(); }
+  if (id !== "stock") { stopScan(); }
   window.scrollTo(0, 0);
+}
+
+function showTab(name) {
+  document.getElementById("pane-add").className = "tabpane" + (name === "add" ? " active" : "");
+  document.getElementById("pane-list").className = "tabpane" + (name === "list" ? " active" : "");
+  document.getElementById("tab-add").className = (name === "add") ? "active" : "";
+  document.getElementById("tab-list").className = (name === "list") ? "active" : "";
+  if (name !== "add") { stopScan(); }
+}
+
+function openStock(name) {
+  showPage("stock");
+  showTab(name);
 }
 
 function readGS1(text) {
@@ -457,7 +470,7 @@ function addDrug() {
   document.getElementById("photoStatus").innerHTML = "";
   document.getElementById("photoLines").innerHTML = "";
 
-  alert("Drug added. You can see it in Stock.");
+  alert("Drug added. You can see it in Your stock.");
 }
 
 function sellDrug(index) {
@@ -536,3 +549,5 @@ setInterval(function () {
   slideIndex = (slideIndex + 1) % slides.length;
   slides[slideIndex].className = "show";
 }, 5000);
+
+showTab("list");
