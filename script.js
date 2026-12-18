@@ -30,8 +30,9 @@ function showApp() {
   document.getElementById("appShell").style.display = "block";
   document.getElementById("accountStatus").innerHTML =
     "Logged in as <b>" + currentUser.email + "</b>. Your drugs are saved in your online account.";
-  showPage("home");
+   showPage("home");
   loadCloud();
+  checkPharmacist();
 }
 
 function friendlyError(e) {
@@ -214,6 +215,8 @@ function showPage(id) {
   document.getElementById("menuButton").innerHTML = "&#9776;";
 
   if (id !== "stock") { stopScan(); }
+  if (id === "orders") { loadMyOrders(); }
+  if (id === "inbox") { loadInbox(); }
   window.scrollTo(0, 0);
 }
 
@@ -551,3 +554,161 @@ setInterval(function () {
 }, 5000);
 
 showTab("list");
+var isPharmacist = false;
+var statusList = ["Received", "Under review", "Need more information", "Ready", "Cannot fill"];
+
+function esc(text) {
+  var div = document.createElement("div");
+  div.textContent = (text === null || text === undefined) ? "" : String(text);
+  return div.innerHTML;
+}
+
+function checkPharmacist() {
+  isPharmacist = false;
+  document.getElementById("inboxMenu").style.display = "none";
+  db.collection("pharmacists").doc(currentUser.uid).get().then(function (doc) {
+    if (doc.exists) {
+      isPharmacist = true;
+      document.getElementById("inboxMenu").style.display = "block";
+    }
+  }).catch(function () {});
+}
+
+function sendOrder() {
+  var name = document.getElementById("ordName").value.trim();
+  var phone = document.getElementById("ordPhone").value.trim();
+  var medicines = document.getElementById("ordMedicines").value.trim();
+  var allergies = document.getElementById("ordAllergies").value.trim();
+  var other = document.getElementById("ordOther").value.trim();
+  var delivery = document.getElementById("ordDelivery").value;
+
+  if (name === "" || phone === "" || medicines === "") {
+    alert("Please fill in your name, phone number, and the medicines.");
+    return;
+  }
+  if (!document.getElementById("ordConsent").checked) {
+    alert("Please tick the box to agree before sending.");
+    return;
+  }
+
+  var now = Date.now();
+  db.collection("orders").add({
+    patientId: currentUser.uid,
+    patientEmail: currentUser.email,
+    name: name,
+    phone: phone,
+    medicines: medicines,
+    allergies: allergies,
+    otherMedicines: other,
+    delivery: delivery,
+    consent: true,
+    status: "Received",
+    pharmacistNote: "",
+    createdAt: now,
+    updatedAt: now
+  }).then(function () {
+    document.getElementById("ordName").value = "";
+    document.getElementById("ordPhone").value = "";
+    document.getElementById("ordMedicines").value = "";
+    document.getElementById("ordAllergies").value = "";
+    document.getElementById("ordOther").value = "";
+    document.getElementById("ordConsent").checked = false;
+    alert("Request sent. A pharmacist will review it.");
+    loadMyOrders();
+  }).catch(function (e) {
+    alert("Could not send the request: " + e.message);
+  });
+}
+
+function loadMyOrders() {
+  var box = document.getElementById("myOrders");
+  box.innerHTML = "<p>Loading...</p>";
+  db.collection("orders").where("patientId", "==", currentUser.uid).get().then(function (snap) {
+    var items = [];
+    snap.forEach(function (doc) {
+      var d = doc.data();
+      d.id = doc.id;
+      items.push(d);
+    });
+    items.sort(function (a, b) { return b.createdAt - a.createdAt; });
+
+    if (items.length === 0) {
+      box.innerHTML = "<p>No requests yet.</p>";
+      return;
+    }
+
+    var html = "";
+    for (var i = 0; i < items.length; i++) {
+      var d = items[i];
+      html += "<div class='order'><b>" + esc(d.status) + "</b> " +
+        "<span class='small'>" + esc(new Date(d.createdAt).toLocaleString()) + "</span><br>" +
+        esc(d.medicines);
+      if (d.pharmacistNote) {
+        html += "<div class='note'><b>Pharmacist:</b> " + esc(d.pharmacistNote) + "</div>";
+      }
+      html += "</div>";
+    }
+    box.innerHTML = html;
+  }).catch(function (e) {
+    box.innerHTML = "<p>Could not load your requests: " + esc(e.message) + "</p>";
+  });
+}
+
+function loadInbox() {
+  if (!isPharmacist) { return; }
+  var box = document.getElementById("inboxList");
+  box.innerHTML = "<p>Loading...</p>";
+  db.collection("orders").get().then(function (snap) {
+    var items = [];
+    snap.forEach(function (doc) {
+      var d = doc.data();
+      d.id = doc.id;
+      items.push(d);
+    });
+    items.sort(function (a, b) { return b.createdAt - a.createdAt; });
+
+    if (items.length === 0) {
+      box.innerHTML = "<p>No requests yet.</p>";
+      return;
+    }
+
+    var html = "";
+    for (var i = 0; i < items.length; i++) {
+      var d = items[i];
+      var options = "";
+      for (var s = 0; s < statusList.length; s++) {
+        options += "<option" + (statusList[s] === d.status ? " selected" : "") + ">" + statusList[s] + "</option>";
+      }
+      html += "<div class='order'>" +
+        "<b>" + esc(d.name) + "</b> <span class='small'>" + esc(new Date(d.createdAt).toLocaleString()) + "</span><br>" +
+        "Phone: " + esc(d.phone) + "<br>" +
+        "Email: " + esc(d.patientEmail) + "<br>" +
+        "<b>Medicines:</b> " + esc(d.medicines) + "<br>" +
+        "<b>Allergies:</b> " + esc(d.allergies) + "<br>" +
+        "<b>Other medicines:</b> " + esc(d.otherMedicines) + "<br>" +
+        "<b>Delivery:</b> " + esc(d.delivery) + "<br><br>" +
+        "<select id='st-" + d.id + "'>" + options + "</select>" +
+        "<textarea id='nt-" + d.id + "' placeholder='Reply to the patient'>" + esc(d.pharmacistNote) + "</textarea>" +
+        "<button onclick=\"saveOrder('" + d.id + "')\">Save reply</button>" +
+        "</div>";
+    }
+    box.innerHTML = html;
+  }).catch(function (e) {
+    box.innerHTML = "<p>Could not load requests: " + esc(e.message) + "</p>";
+  });
+}
+
+function saveOrder(id) {
+  var status = document.getElementById("st-" + id).value;
+  var note = document.getElementById("nt-" + id).value;
+  db.collection("orders").doc(id).update({
+    status: status,
+    pharmacistNote: note,
+    updatedAt: Date.now()
+  }).then(function () {
+    alert("Saved.");
+    loadInbox();
+  }).catch(function (e) {
+    alert("Could not save: " + e.message);
+  });
+}
