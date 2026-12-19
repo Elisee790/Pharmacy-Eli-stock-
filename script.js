@@ -7,16 +7,23 @@ var firebaseConfig = {
   appId: "1:840319826243:web:436d2c68afff799ade57f6"
 };
 
+// ===== CHANGE THESE 3 LINES TO YOUR REAL INFORMATION =====
+var momoNumber = "+250793284164";
+var momoName = "Ishimwe Elisee";
+var deliveryFee = 0;
+// =========================================================
+
 var drugs = [];
 var barcodes = {};
 var catalog = [];
+var basket = [];
 var scanner = null;
 var auth = null;
 var db = null;
 var currentUser = null;
 var authChecked = false;
 var isPharmacist = false;
-var statusList = ["Received", "Under review", "Need more information", "Ready", "Cannot fill"];
+var statusList = ["Received", "Under review", "Need more information", "Awaiting payment", "Paid", "Ready", "Completed", "Cannot fill"];
 
 function esc(text) {
   var div = document.createElement("div");
@@ -165,10 +172,145 @@ function showCatalog() {
     var c = catalog[i];
     if (c.name.toLowerCase().indexOf(text) === -1) { continue; }
     html += "<div class='order'><b>" + esc(c.name) + "</b> <span class='small'>" + esc(c.status) + "</span><br>" +
-      (c.price ? esc(c.price) + " RWF" : "Ask the pharmacist for the price") +
-      (c.rx ? "<br><b>Prescription required</b>" : "") + "</div>";
+      (c.price ? esc(c.price) + " RWF" : "Price to be confirmed by the pharmacist");
+    if (c.rx) {
+      html += "<br><b>Prescription required.</b> <button class='sell' onclick='askPrescription(" + i + ")'>Order with a prescription</button>";
+    } else {
+      html += "<br><input id='q-" + i + "' type='number' min='1' value='1' style='width:80px'> " +
+        "<button class='tiny' onclick='addToBasket(" + i + ")'>Add to basket</button>";
+    }
+    html += "</div>";
   }
   box.innerHTML = html || "<p>No medicines to show yet.</p>";
+}
+
+function askPrescription(i) {
+  var box = document.getElementById("ordMedicines");
+  box.value = (box.value ? box.value + "\n" : "") + catalog[i].name;
+  showPage("orders");
+}
+
+function addToBasket(i) {
+  var c = catalog[i];
+  var qty = Math.floor(Number(document.getElementById("q-" + i).value));
+  if (!qty || qty < 1 || qty > 100) {
+    alert("Please enter a quantity from 1 to 100.");
+    return;
+  }
+  var found = false;
+  for (var b = 0; b < basket.length; b++) {
+    if (basket[b].name === c.name) {
+      basket[b].qty += qty;
+      found = true;
+    }
+  }
+  if (!found) {
+    basket.push({ name: c.name, qty: qty, price: c.price || 0 });
+  }
+  renderBasket();
+  alert(c.name + " added to your basket. See My basket below.");
+}
+
+function removeFromBasket(b) {
+  basket.splice(b, 1);
+  renderBasket();
+}
+
+function renderBasket() {
+  var box = document.getElementById("basketList");
+  var form = document.getElementById("basketForm");
+  var delivery = document.getElementById("shopDelivery").value;
+  document.getElementById("shopAddress").style.display = (delivery === "Delivery") ? "block" : "none";
+
+  if (basket.length === 0) {
+    box.innerHTML = "<p>Your basket is empty. Add medicines from the list above.</p>";
+    form.style.display = "none";
+    return;
+  }
+
+  var subtotal = 0;
+  var unknown = false;
+  var html = "";
+  for (var b = 0; b < basket.length; b++) {
+    var line = basket[b].price * basket[b].qty;
+    subtotal += line;
+    if (!basket[b].price) { unknown = true; }
+    html += "<div class='order'>" + basket[b].qty + " x " + esc(basket[b].name) + " <span class='small'>" +
+      (basket[b].price ? line + " RWF" : "price to be confirmed") + "</span> " +
+      "<button class='delete tiny' onclick='removeFromBasket(" + b + ")'>Remove</button></div>";
+  }
+  var fee = (delivery === "Delivery") ? deliveryFee : 0;
+  html += "<p><b>Total: " + (subtotal + fee) + " RWF</b>" + (fee ? " (includes delivery " + fee + " RWF)" : "") + "</p>";
+  if (unknown) {
+    html += "<p class='small'>Some prices are not set yet. The pharmacist will confirm the final total.</p>";
+  }
+  box.innerHTML = html;
+  form.style.display = "block";
+}
+
+function sendMedicineOrder() {
+  if (basket.length === 0) { return; }
+  var name = document.getElementById("shopName").value.trim();
+  var phone = document.getElementById("shopPhone").value.trim();
+  var delivery = document.getElementById("shopDelivery").value;
+  var address = document.getElementById("shopAddress").value.trim();
+  var pay = document.getElementById("shopPay").value;
+
+  if (name === "" || phone === "") {
+    alert("Please fill in your name and phone number.");
+    return;
+  }
+  if (delivery === "Delivery" && address === "") {
+    alert("Please type the delivery address.");
+    return;
+  }
+  if (!document.getElementById("shopConsent").checked) {
+    alert("Please tick the box to agree before sending.");
+    return;
+  }
+
+  var subtotal = 0;
+  var summary = [];
+  for (var b = 0; b < basket.length; b++) {
+    subtotal += basket[b].price * basket[b].qty;
+    summary.push(basket[b].qty + " x " + basket[b].name);
+  }
+  var fee = (delivery === "Delivery") ? deliveryFee : 0;
+  var now = Date.now();
+
+  db.collection("orders").add({
+    type: "medicine",
+    patientId: currentUser.uid,
+    patientEmail: currentUser.email,
+    name: name,
+    phone: phone,
+    medicines: summary.join(", "),
+    items: JSON.parse(JSON.stringify(basket)),
+    allergies: "",
+    otherMedicines: "",
+    delivery: delivery,
+    address: address,
+    deliveryFee: fee,
+    total: subtotal + fee,
+    paymentMethod: pay,
+    paymentRef: "",
+    consent: true,
+    status: "Received",
+    pharmacistNote: "",
+    createdAt: now,
+    updatedAt: now
+  }).then(function () {
+    basket = [];
+    document.getElementById("shopName").value = "";
+    document.getElementById("shopPhone").value = "";
+    document.getElementById("shopAddress").value = "";
+    document.getElementById("shopConsent").checked = false;
+    renderBasket();
+    alert("Order sent. A pharmacist will review it and confirm the total before you pay.");
+    showPage("orders");
+  }).catch(function (e) {
+    alert("Could not send the order: " + e.message);
+  });
 }
 
 function signUp() {
@@ -259,6 +401,7 @@ if (typeof firebase === "undefined") {
       if (!user) {
         drugs = [];
         barcodes = {};
+        basket = [];
         isPharmacist = false;
         showAuthScreen("loginBox");
       } else if (!user.emailVerified) {
@@ -596,6 +739,12 @@ function editPrice(index) {
   showDrugs();
 }
 
+function toggleRx(index) {
+  drugs[index].rx = !drugs[index].rx;
+  saveDrugs();
+  showDrugs();
+}
+
 function deleteDrug(index) {
   if (confirm("Delete this drug?")) {
     drugs.splice(index, 1);
@@ -643,12 +792,13 @@ function showDrugs() {
       quantityText = d.quantity + " <b style='color:red'>LOW</b>";
     }
 
-    var nameText = esc(d.name) + (d.rx ? " <span class='small'>(prescription)</span>" : "");
     var priceText = (d.price ? esc(d.price) + " " : "") + "<button class='sell' onclick='editPrice(" + i + ")'>Edit</button>";
+    var rxText = "<button class='" + (d.rx ? "delete" : "grey") + " tiny' onclick='toggleRx(" + i + ")'>" +
+      (d.rx ? "Required" : "Not required") + "</button>";
 
     list.innerHTML +=
-      "<tr style='background:" + color + "'><td>" + nameText + "</td><td>" +
-      esc(d.batch) + "</td><td>" + quantityText + "</td><td>" + priceText + "</td><td>" +
+      "<tr style='background:" + color + "'><td>" + esc(d.name) + "</td><td>" +
+      esc(d.batch) + "</td><td>" + quantityText + "</td><td>" + priceText + "</td><td>" + rxText + "</td><td>" +
       esc(d.expiry) + "</td><td>" + daysLeft + "</td><td><button class='sell' onclick='sellDrug(" + i +
       ")'>Sell 1</button></td><td><button class='delete' onclick='deleteDrug(" + i +
       ")'>Delete</button></td></tr>";
@@ -687,6 +837,7 @@ function sendOrder() {
 
   var now = Date.now();
   db.collection("orders").add({
+    type: "prescription",
     patientId: currentUser.uid,
     patientEmail: currentUser.email,
     name: name,
@@ -727,25 +878,78 @@ function loadMyOrders() {
     items.sort(function (a, b) { return b.createdAt - a.createdAt; });
 
     if (items.length === 0) {
-      box.innerHTML = "<p>No requests yet.</p>";
+      box.innerHTML = "<p>No orders or requests yet.</p>";
       return;
     }
 
     var html = "";
     for (var i = 0; i < items.length; i++) {
       var d = items[i];
+      var isMedicine = (d.type === "medicine");
+      var shown = d.confirmedTotal ? d.confirmedTotal : d.total;
+
       html += "<div class='order'><b>" + esc(d.status) + "</b> " +
-        "<span class='small'>" + esc(new Date(d.createdAt).toLocaleString()) + "</span><br>" +
+        "<span class='small'>" + esc(new Date(d.createdAt).toLocaleString()) + " - " +
+        (isMedicine ? "Medicine order" : "Prescription request") + "</span><br>" +
         esc(d.medicines);
+
+      if (isMedicine) {
+        html += "<br>Total: <b>" + esc(shown) + " RWF</b> <span class='small'>(" + esc(d.paymentMethod) + ")</span>";
+        if (d.paymentRef) {
+          html += "<br><span class='small'>Transaction ID sent: " + esc(d.paymentRef) + "</span>";
+        }
+      }
       if (d.pharmacistNote) {
         html += "<div class='note'><b>Pharmacist:</b> " + esc(d.pharmacistNote) + "</div>";
+      }
+      if (isMedicine && d.status === "Awaiting payment") {
+        if (d.paymentMethod === "Mobile money") {
+          html += "<div class='pay'>Send <b>" + esc(shown) + " RWF</b> by mobile money to <b>" + esc(momoNumber) +
+            "</b> (" + esc(momoName) + "). Then type the transaction ID below.<br>" +
+            "<input id='ref-" + d.id + "' placeholder='Transaction ID'>" +
+            "<button class='tiny' onclick=\"saveRef('" + d.id + "')\">Send transaction ID</button></div>";
+        } else {
+          html += "<div class='pay'>Pay <b>" + esc(shown) + " RWF</b> in cash when you collect or receive your medicines.</div>";
+        }
       }
       html += "</div>";
     }
     box.innerHTML = html;
   }).catch(function (e) {
-    box.innerHTML = "<p>Could not load your requests: " + esc(e.message) + "</p>";
+    box.innerHTML = "<p>Could not load your orders: " + esc(e.message) + "</p>";
   });
+}
+
+function saveRef(id) {
+  var ref = document.getElementById("ref-" + id).value.trim();
+  if (ref === "") {
+    alert("Please type the transaction ID.");
+    return;
+  }
+  db.collection("orders").doc(id).update({
+    paymentRef: ref,
+    updatedAt: Date.now()
+  }).then(function () {
+    alert("Thank you. The pharmacist will check your payment.");
+    loadMyOrders();
+  }).catch(function (e) {
+    alert("Could not save: " + e.message);
+  });
+}
+
+function rxWarning(d) {
+  var names = [];
+  var list = d.items || [];
+  for (var a = 0; a < list.length; a++) {
+    for (var j = 0; j < drugs.length; j++) {
+      if (drugs[j].rx && String(drugs[j].name).trim().toLowerCase() === String(list[a].name).trim().toLowerCase()) {
+        if (names.indexOf(list[a].name) === -1) { names.push(list[a].name); }
+      }
+    }
+  }
+  if (names.length === 0) { return ""; }
+  return "<div class='warn'><b>Warning:</b> prescription-only medicine in this order: " + esc(names.join(", ")) +
+    ". Do not sell it without a valid prescription.</div>";
 }
 
 function loadInbox() {
@@ -762,44 +966,65 @@ function loadInbox() {
     items.sort(function (a, b) { return b.createdAt - a.createdAt; });
 
     if (items.length === 0) {
-      box.innerHTML = "<p>No requests yet.</p>";
+      box.innerHTML = "<p>No orders or requests yet.</p>";
       return;
     }
 
     var html = "";
     for (var i = 0; i < items.length; i++) {
       var d = items[i];
+      var isMedicine = (d.type === "medicine");
       var options = "";
       for (var s = 0; s < statusList.length; s++) {
         options += "<option" + (statusList[s] === d.status ? " selected" : "") + ">" + statusList[s] + "</option>";
       }
+
       html += "<div class='order'>" +
-        "<b>" + esc(d.name) + "</b> <span class='small'>" + esc(new Date(d.createdAt).toLocaleString()) + "</span><br>" +
+        "<b>" + esc(d.name) + "</b> <span class='small'>" + esc(new Date(d.createdAt).toLocaleString()) + " - " +
+        (isMedicine ? "Medicine order" : "Prescription request") + "</span><br>" +
         "Phone: " + esc(d.phone) + "<br>" +
         "Email: " + esc(d.patientEmail) + "<br>" +
-        "<b>Medicines:</b> " + esc(d.medicines) + "<br>" +
-        "<b>Allergies:</b> " + esc(d.allergies) + "<br>" +
-        "<b>Other medicines:</b> " + esc(d.otherMedicines) + "<br>" +
-        "<b>Delivery:</b> " + esc(d.delivery) + "<br><br>" +
-        "<select id='st-" + d.id + "'>" + options + "</select>" +
+        "<b>Medicines:</b> " + esc(d.medicines) + "<br>";
+
+      if (isMedicine) {
+        html += rxWarning(d) +
+          "<b>Delivery:</b> " + esc(d.delivery) + (d.address ? " - " + esc(d.address) : "") + "<br>" +
+          "<b>Payment:</b> " + esc(d.paymentMethod) + (d.paymentRef ? " - transaction ID: " + esc(d.paymentRef) : "") + "<br>" +
+          "<b>Total asked by the app:</b> " + esc(d.total) + " RWF (delivery " + esc(d.deliveryFee) + " RWF)<br>" +
+          "<b>Confirmed total (RWF):</b>" +
+          "<input id='ct-" + d.id + "' type='number' value='" + Number(d.confirmedTotal || d.total || 0) + "'>";
+      } else {
+        html += "<b>Allergies:</b> " + esc(d.allergies) + "<br>" +
+          "<b>Other medicines:</b> " + esc(d.otherMedicines) + "<br>" +
+          "<b>Delivery:</b> " + esc(d.delivery) + "<br><br>";
+      }
+
+      html += "<select id='st-" + d.id + "'>" + options + "</select>" +
         "<textarea id='nt-" + d.id + "' placeholder='Reply to the patient'>" + esc(d.pharmacistNote) + "</textarea>" +
         "<button onclick=\"saveOrder('" + d.id + "')\">Save reply</button>" +
         "</div>";
     }
     box.innerHTML = html;
   }).catch(function (e) {
-    box.innerHTML = "<p>Could not load requests: " + esc(e.message) + "</p>";
+    box.innerHTML = "<p>Could not load orders: " + esc(e.message) + "</p>";
   });
 }
 
 function saveOrder(id) {
-  var status = document.getElementById("st-" + id).value;
-  var note = document.getElementById("nt-" + id).value;
-  db.collection("orders").doc(id).update({
-    status: status,
-    pharmacistNote: note,
+  var changes = {
+    status: document.getElementById("st-" + id).value,
+    pharmacistNote: document.getElementById("nt-" + id).value,
     updatedAt: Date.now()
-  }).then(function () {
+  };
+  var totalBox = document.getElementById("ct-" + id);
+  if (totalBox) {
+    changes.confirmedTotal = Number(totalBox.value) || 0;
+    if (changes.status === "Awaiting payment" && changes.confirmedTotal <= 0) {
+      alert("Please enter the confirmed total before asking for payment.");
+      return;
+    }
+  }
+  db.collection("orders").doc(id).update(changes).then(function () {
     alert("Saved.");
     loadInbox();
   }).catch(function (e) {
@@ -807,4 +1032,5 @@ function saveOrder(id) {
   });
 }
 
+renderBasket();
 showTab("list");
