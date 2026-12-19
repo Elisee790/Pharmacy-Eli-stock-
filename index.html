@@ -100,7 +100,7 @@
 
     <div id="patientHome">
       <div class="big-buttons">
-        <button onclick="showPage('medicines')">See available medicines</button>
+        <button onclick="showPage('medicines')">Order medicines</button>
         <button onclick="showPage('orders')">Order a prescription</button>
       </div>
     </div>
@@ -108,10 +108,31 @@
 
   <div class="page" id="page-medicines">
     <div class="card">
-      <h2>Available medicines</h2>
+      <h2>Medicines</h2>
       <input id="catalogSearch" placeholder="Search a medicine" oninput="showCatalog()">
       <div id="catalogList"></div>
-      <p class="small">Availability can change. A pharmacist confirms every order.</p>
+      <p class="small">Availability can change. A pharmacist reviews every order and confirms the total before you pay.</p>
+    </div>
+
+    <div class="card">
+      <h2>My basket</h2>
+      <div id="basketList"></div>
+      <div id="basketForm" style="display:none">
+        <input id="shopName" placeholder="Full name">
+        <input id="shopPhone" type="tel" placeholder="Phone number">
+        <select id="shopDelivery" onchange="renderBasket()">
+          <option>Pickup</option>
+          <option>Delivery</option>
+        </select>
+        <input id="shopAddress" placeholder="Delivery address" style="display:none">
+        <select id="shopPay">
+          <option>Cash on pickup or delivery</option>
+          <option>Mobile money</option>
+          <option>Bank transfer (Equity)</option>
+        </select>
+        <label class="check"><input type="checkbox" id="shopConsent"> I agree that a pharmacist can see this information to review my order.</label>
+        <button onclick="sendMedicineOrder()">Send order</button>
+      </div>
     </div>
   </div>
 
@@ -156,7 +177,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Name</th><th>Batch</th><th>Quantity</th><th>Price (RWF)</th><th>Expiry</th><th>Days left</th><th>Sell</th><th>Delete</th></tr>
+              <tr><th>Name</th><th>Batch</th><th>Quantity</th><th>Price (RWF)</th><th>Prescription</th><th>Expiry</th><th>Days left</th><th>Sell</th><th>Delete</th></tr>
             </thead>
             <tbody id="stockList"></tbody>
           </table>
@@ -183,7 +204,7 @@
       <button onclick="sendOrder()">Send request</button>
     </div>
     <div class="card">
-      <h2>My requests</h2>
+      <h2>My orders and requests</h2>
       <button class="grey" onclick="loadMyOrders()">Refresh</button>
       <div id="myOrders"></div>
     </div>
