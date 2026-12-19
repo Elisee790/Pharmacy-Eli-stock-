@@ -8,8 +8,11 @@ var firebaseConfig = {
 };
 
 // ===== CHANGE THESE 3 LINES TO YOUR REAL INFORMATION =====
-var momoNumber = "+250793284164";
+var momoNumber = "0793284165";
 var momoName = "Ishimwe Elisee";
+var bankName = "Equity Bank";
+var bankAccount = "4007101211664";
+var bankAccountName = "Ishimwe Elisee";
 var deliveryFee = 0;
 // =========================================================
 
