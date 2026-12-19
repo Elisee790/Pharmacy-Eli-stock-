@@ -905,12 +905,15 @@ function loadMyOrders() {
       if (d.pharmacistNote) {
         html += "<div class='note'><b>Pharmacist:</b> " + esc(d.pharmacistNote) + "</div>";
       }
-      if (isMedicine && d.status === "Awaiting payment") {
+           if (isMedicine && d.status === "Awaiting payment") {
+        var refBox = "<br><input id='ref-" + d.id + "' placeholder='Transaction ID or reference'>" +
+          "<button class='tiny' onclick=\"saveRef('" + d.id + "')\">Send transaction ID</button>";
         if (d.paymentMethod === "Mobile money") {
           html += "<div class='pay'>Send <b>" + esc(shown) + " RWF</b> by mobile money to <b>" + esc(momoNumber) +
-            "</b> (" + esc(momoName) + "). Then type the transaction ID below.<br>" +
-            "<input id='ref-" + d.id + "' placeholder='Transaction ID'>" +
-            "<button class='tiny' onclick=\"saveRef('" + d.id + "')\">Send transaction ID</button></div>";
+            "</b> (" + esc(momoName) + "). Then type the transaction ID below." + refBox + "</div>";
+        } else if (d.paymentMethod === "Bank transfer (Equity)") {
+          html += "<div class='pay'>Transfer <b>" + esc(shown) + " RWF</b> to " + esc(bankName) + " account <b>" + esc(bankAccount) +
+            "</b> (" + esc(bankAccountName) + "). Then type the transaction reference below." + refBox + "</div>";
         } else {
           html += "<div class='pay'>Pay <b>" + esc(shown) + " RWF</b> in cash when you collect or receive your medicines.</div>";
         }
