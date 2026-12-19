@@ -9,11 +9,20 @@ var firebaseConfig = {
 
 var drugs = [];
 var barcodes = {};
+var catalog = [];
 var scanner = null;
 var auth = null;
 var db = null;
 var currentUser = null;
 var authChecked = false;
+var isPharmacist = false;
+var statusList = ["Received", "Under review", "Need more information", "Ready", "Cannot fill"];
+
+function esc(text) {
+  var div = document.createElement("div");
+  div.textContent = (text === null || text === undefined) ? "" : String(text);
+  return div.innerHTML;
+}
 
 function showAuthScreen(which) {
   document.getElementById("authScreen").style.display = "block";
@@ -28,11 +37,31 @@ function showAuthScreen(which) {
 function showApp() {
   document.getElementById("authScreen").style.display = "none";
   document.getElementById("appShell").style.display = "block";
+  showPage("home");
+  checkRole();
+}
+
+function checkRole() {
+  isPharmacist = false;
+  applyRole();
+  db.collection("pharmacists").doc(currentUser.uid).get().then(function (doc) {
+    isPharmacist = doc.exists;
+  }).catch(function () {
+    isPharmacist = false;
+  }).then(function () {
+    applyRole();
+    loadStock();
+    loadCatalog();
+  });
+}
+
+function applyRole() {
+  document.getElementById("stockMenu").style.display = isPharmacist ? "block" : "none";
+  document.getElementById("inboxMenu").style.display = isPharmacist ? "block" : "none";
+  document.getElementById("pharmacistHome").style.display = isPharmacist ? "block" : "none";
+  document.getElementById("patientHome").style.display = isPharmacist ? "none" : "block";
   document.getElementById("accountStatus").innerHTML =
-    "Logged in as <b>" + currentUser.email + "</b>. Your drugs are saved in your online account.";
-   showPage("home");
-  loadCloud();
-  checkPharmacist();
+    "Logged in as <b>" + esc(currentUser.email) + "</b>" + (isPharmacist ? " (pharmacist)" : "") + ".";
 }
 
 function friendlyError(e) {
@@ -48,31 +77,98 @@ function friendlyError(e) {
   return e.message;
 }
 
-function loadCloud() {
-  db.collection("users").doc(currentUser.uid).get().then(function (doc) {
+function loadStock() {
+  if (!isPharmacist) {
+    drugs = [];
+    barcodes = {};
+    showDrugs();
+    return;
+  }
+  db.collection("shared").doc("stock").get().then(function (doc) {
     if (doc.exists) {
       var data = doc.data();
       drugs = data.drugs || [];
       barcodes = data.barcodes || {};
+      showDrugs();
     } else {
-      drugs = [];
-      barcodes = {};
+      db.collection("users").doc(currentUser.uid).get().then(function (old) {
+        if (old.exists) {
+          drugs = old.data().drugs || [];
+          barcodes = old.data().barcodes || {};
+        }
+        showDrugs();
+        saveDrugs();
+      });
     }
-    showDrugs();
   }).catch(function (e) {
-    alert("Could not load your stock: " + e.message);
+    alert("Could not load the stock: " + e.message);
   });
 }
 
-function saveDrugs() {
-  if (currentUser && db) {
-    db.collection("users").doc(currentUser.uid).set({
-      drugs: drugs,
-      barcodes: barcodes
-    }).catch(function (e) {
-      alert("Could not save online: " + e.message);
-    });
+function buildCatalog() {
+  var map = {};
+  var today = new Date();
+  for (var i = 0; i < drugs.length; i++) {
+    var d = drugs[i];
+    var key = String(d.name).trim().toLowerCase();
+    if (!map[key]) {
+      map[key] = { name: String(d.name).trim(), price: 0, rx: false, qty: 0 };
+    }
+    if (d.price) { map[key].price = Number(d.price); }
+    if (d.rx) { map[key].rx = true; }
+    if (new Date(d.expiry) >= today) { map[key].qty += Number(d.quantity) || 0; }
   }
+  var items = [];
+  for (var k in map) {
+    if (map[k].qty > 0) {
+      items.push({
+        name: map[k].name,
+        price: map[k].price,
+        rx: map[k].rx,
+        status: map[k].qty <= 5 ? "Low stock" : "Available"
+      });
+    }
+  }
+  items.sort(function (a, b) { return a.name.localeCompare(b.name); });
+  return items;
+}
+
+function saveDrugs() {
+  if (!isPharmacist || !db) { return; }
+  db.collection("shared").doc("stock").set({
+    drugs: drugs,
+    barcodes: barcodes
+  }).then(function () {
+    return db.collection("shared").doc("catalog").set({
+      items: buildCatalog(),
+      updatedAt: Date.now()
+    });
+  }).catch(function (e) {
+    alert("Could not save online: " + e.message);
+  });
+}
+
+function loadCatalog() {
+  db.collection("shared").doc("catalog").get().then(function (doc) {
+    catalog = doc.exists ? (doc.data().items || []) : [];
+    showCatalog();
+  }).catch(function () {
+    showCatalog();
+  });
+}
+
+function showCatalog() {
+  var box = document.getElementById("catalogList");
+  var text = document.getElementById("catalogSearch").value.toLowerCase();
+  var html = "";
+  for (var i = 0; i < catalog.length; i++) {
+    var c = catalog[i];
+    if (c.name.toLowerCase().indexOf(text) === -1) { continue; }
+    html += "<div class='order'><b>" + esc(c.name) + "</b> <span class='small'>" + esc(c.status) + "</span><br>" +
+      (c.price ? esc(c.price) + " RWF" : "Ask the pharmacist for the price") +
+      (c.rx ? "<br><b>Prescription required</b>" : "") + "</div>";
+  }
+  box.innerHTML = html || "<p>No medicines to show yet.</p>";
 }
 
 function signUp() {
@@ -163,6 +259,7 @@ if (typeof firebase === "undefined") {
       if (!user) {
         drugs = [];
         barcodes = {};
+        isPharmacist = false;
         showAuthScreen("loginBox");
       } else if (!user.emailVerified) {
         document.getElementById("verifyEmail").innerHTML = user.email;
@@ -196,6 +293,8 @@ function toggleMenu() {
 }
 
 function showPage(id) {
+  if ((id === "stock" || id === "inbox") && !isPharmacist) { id = "home"; }
+
   var pages = document.querySelectorAll(".page");
   for (var i = 0; i < pages.length; i++) {
     pages[i].className = "page";
@@ -215,6 +314,7 @@ function showPage(id) {
   document.getElementById("menuButton").innerHTML = "&#9776;";
 
   if (id !== "stock") { stopScan(); }
+  if (id === "medicines") { loadCatalog(); }
   if (id === "orders") { loadMyOrders(); }
   if (id === "inbox") { loadInbox(); }
   window.scrollTo(0, 0);
@@ -444,7 +544,7 @@ function showPhotoResult(text) {
 }
 
 function addDrug() {
-  var name = document.getElementById("name").value;
+  var name = document.getElementById("name").value.trim();
   var barcode = document.getElementById("barcode").value;
 
   if (name === "" || document.getElementById("expiry").value === "") {
@@ -460,6 +560,8 @@ function addDrug() {
     name: name,
     batch: document.getElementById("batch").value,
     quantity: Number(document.getElementById("quantity").value),
+    price: Number(document.getElementById("price").value) || 0,
+    rx: document.getElementById("rx").checked,
     expiry: document.getElementById("expiry").value
   });
   saveDrugs();
@@ -469,7 +571,9 @@ function addDrug() {
   document.getElementById("name").value = "";
   document.getElementById("batch").value = "";
   document.getElementById("quantity").value = "";
+  document.getElementById("price").value = "";
   document.getElementById("expiry").value = "";
+  document.getElementById("rx").checked = false;
   document.getElementById("photoStatus").innerHTML = "";
   document.getElementById("photoLines").innerHTML = "";
 
@@ -480,6 +584,14 @@ function sellDrug(index) {
   if (drugs[index].quantity > 0) {
     drugs[index].quantity = drugs[index].quantity - 1;
   }
+  saveDrugs();
+  showDrugs();
+}
+
+function editPrice(index) {
+  var value = prompt("Price in RWF for " + drugs[index].name + " (one box):", drugs[index].price || "");
+  if (value === null) { return; }
+  drugs[index].price = Number(value) || 0;
   saveDrugs();
   showDrugs();
 }
@@ -522,7 +634,7 @@ function showDrugs() {
       lowCount++;
     }
 
-    if (d.name.toLowerCase().indexOf(searchText) === -1) {
+    if (String(d.name).toLowerCase().indexOf(searchText) === -1) {
       continue;
     }
 
@@ -531,10 +643,13 @@ function showDrugs() {
       quantityText = d.quantity + " <b style='color:red'>LOW</b>";
     }
 
+    var nameText = esc(d.name) + (d.rx ? " <span class='small'>(prescription)</span>" : "");
+    var priceText = (d.price ? esc(d.price) + " " : "") + "<button class='sell' onclick='editPrice(" + i + ")'>Edit</button>";
+
     list.innerHTML +=
-      "<tr style='background:" + color + "'><td>" + d.name + "</td><td>" +
-      d.batch + "</td><td>" + quantityText + "</td><td>" + d.expiry +
-      "</td><td>" + daysLeft + "</td><td><button class='sell' onclick='sellDrug(" + i +
+      "<tr style='background:" + color + "'><td>" + nameText + "</td><td>" +
+      esc(d.batch) + "</td><td>" + quantityText + "</td><td>" + priceText + "</td><td>" +
+      esc(d.expiry) + "</td><td>" + daysLeft + "</td><td><button class='sell' onclick='sellDrug(" + i +
       ")'>Sell 1</button></td><td><button class='delete' onclick='deleteDrug(" + i +
       ")'>Delete</button></td></tr>";
   }
@@ -552,27 +667,6 @@ setInterval(function () {
   slideIndex = (slideIndex + 1) % slides.length;
   slides[slideIndex].className = "show";
 }, 5000);
-
-showTab("list");
-var isPharmacist = false;
-var statusList = ["Received", "Under review", "Need more information", "Ready", "Cannot fill"];
-
-function esc(text) {
-  var div = document.createElement("div");
-  div.textContent = (text === null || text === undefined) ? "" : String(text);
-  return div.innerHTML;
-}
-
-function checkPharmacist() {
-  isPharmacist = false;
-  document.getElementById("inboxMenu").style.display = "none";
-  db.collection("pharmacists").doc(currentUser.uid).get().then(function (doc) {
-    if (doc.exists) {
-      isPharmacist = true;
-      document.getElementById("inboxMenu").style.display = "block";
-    }
-  }).catch(function () {});
-}
 
 function sendOrder() {
   var name = document.getElementById("ordName").value.trim();
@@ -712,3 +806,5 @@ function saveOrder(id) {
     alert("Could not save: " + e.message);
   });
 }
+
+showTab("list");
