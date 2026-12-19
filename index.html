@@ -65,8 +65,9 @@
 
 <nav id="menu">
   <button data-page="home" class="active" onclick="showPage('home')">Home</button>
-  <button data-page="stock" onclick="showPage('stock')">Stock</button>
+  <button data-page="medicines" onclick="showPage('medicines')">Medicines</button>
   <button data-page="orders" onclick="showPage('orders')">Prescription</button>
+  <button data-page="stock" id="stockMenu" style="display:none" onclick="showPage('stock')">Stock</button>
   <button data-page="inbox" id="inboxMenu" style="display:none" onclick="showPage('inbox')">Pharmacist inbox</button>
   <button data-page="account" onclick="showPage('account')">Account</button>
   <button data-page="about" onclick="showPage('about')">About</button>
@@ -81,17 +82,36 @@
       <p>Ask a pharmacist about your medicines, get your prescription reviewed, and receive safe pharmacy care from home.</p>
       <p style="font-size:13px; margin-top:8px">Some services are coming soon.</p>
     </div>
-    <div class="card">
-      <h2>Today's alerts</h2>
-      <div class="summary">
-        <div class="badge red"><b id="expiredCount">0</b>Expired</div>
-        <div class="badge orange"><b id="soonCount">0</b>Expiring in 30 days</div>
-        <div class="badge blue"><b id="lowCount">0</b>Low stock</div>
+
+    <div id="pharmacistHome" style="display:none">
+      <div class="card">
+        <h2>Today's alerts</h2>
+        <div class="summary">
+          <div class="badge red"><b id="expiredCount">0</b>Expired</div>
+          <div class="badge orange"><b id="soonCount">0</b>Expiring in 30 days</div>
+          <div class="badge blue"><b id="lowCount">0</b>Low stock</div>
+        </div>
+      </div>
+      <div class="big-buttons">
+        <button onclick="openStock('add')">Add a drug</button>
+        <button onclick="openStock('list')">See my stock</button>
       </div>
     </div>
-    <div class="big-buttons">
-      <button onclick="openStock('add')">Add a drug</button>
-      <button onclick="openStock('list')">See my stock</button>
+
+    <div id="patientHome">
+      <div class="big-buttons">
+        <button onclick="showPage('medicines')">See available medicines</button>
+        <button onclick="showPage('orders')">Order a prescription</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="page" id="page-medicines">
+    <div class="card">
+      <h2>Available medicines</h2>
+      <input id="catalogSearch" placeholder="Search a medicine" oninput="showCatalog()">
+      <div id="catalogList"></div>
+      <p class="small">Availability can change. A pharmacist confirms every order.</p>
     </div>
   </div>
 
@@ -122,7 +142,9 @@
         <input id="name" placeholder="Drug name">
         <input id="batch" placeholder="Batch number">
         <input id="quantity" type="number" placeholder="Quantity">
+        <input id="price" type="number" placeholder="Price in RWF (one box)">
         <input id="expiry" type="date">
+        <label class="check"><input type="checkbox" id="rx"> This medicine needs a prescription</label>
         <button onclick="addDrug()">Add drug</button>
       </div>
     </div>
@@ -134,7 +156,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Name</th><th>Batch</th><th>Quantity</th><th>Expiry</th><th>Days left</th><th>Sell</th><th>Delete</th></tr>
+              <tr><th>Name</th><th>Batch</th><th>Quantity</th><th>Price (RWF)</th><th>Expiry</th><th>Days left</th><th>Sell</th><th>Delete</th></tr>
             </thead>
             <tbody id="stockList"></tbody>
           </table>
@@ -147,7 +169,7 @@
   <div class="page" id="page-orders">
     <div class="card">
       <h2>Order a prescription</h2>
-      <p style="background:#fff3cd; border-radius:8px; padding:10px; font-size:14px"><b>Test version.</b> Use only fake information for now. Do not use this in an emergency. Go to the nearest health facility instead.</p>
+      <p class="small">In an emergency, go to the nearest health facility. Do not wait for an online reply.</p>
       <input id="ordName" placeholder="Full name">
       <input id="ordPhone" type="tel" placeholder="Phone number">
       <textarea id="ordMedicines" placeholder="Medicines on the prescription (name, strength, how many)"></textarea>
@@ -174,6 +196,7 @@
       <div id="inboxList"></div>
     </div>
   </div>
+
   <div class="page" id="page-account">
     <div class="card account">
       <h2>Account</h2>
@@ -185,23 +208,22 @@
   <div class="page" id="page-about">
     <div class="card about">
       <h2>About pharmaEli company</h2>
-      <p>pharmaEli company helps pharmacists control their stock and avoid expired drugs. We are growing into a telepharmacy service, so patients can get pharmacist care from their phone.</p>
+      <p>pharmaEli company is growing into a telepharmacy service, so patients can get pharmacist care from their phone.</p>
       <p>Created by Ishimwe Elisee, pharmacy student.</p>
 
       <h2 style="margin-top:16px">How to order a prescription <span style="font-size:13px; color:#b26a00">(coming soon)</span></h2>
       <ol style="line-height:1.6; padding-left:20px; margin:8px 0">
         <li><b>Have a valid prescription</b> from a licensed health professional. Keep the original paper.</li>
-        <li><b>Send a clear photo</b> of the prescription. Make sure the name, date, medicine, dose, and the prescriber's signature can be read.</li>
-        <li><b>Give your details:</b> name, age, allergies, other medicines you take, and any health conditions.</li>
+        <li><b>Send your request</b> with the medicines written on the prescription.</li>
+        <li><b>Give your details:</b> name, allergies, and other medicines you take.</li>
         <li><b>A pharmacist reviews it.</b> They check the medicine, the dose, and possible interactions, and may contact you with questions.</li>
         <li><b>Confirm your order.</b> You receive the medicines, price, and delivery or pickup choice before anything is sent.</li>
-        <li><b>A licensed pharmacy dispenses</b> your medicines, and a pharmacist explains how to take them safely.</li>
         <li><b>Follow-up.</b> A pharmacist checks how you are doing and answers your questions.</li>
       </ol>
 
-      <p style="background:#fff3cd; border-radius:8px; padding:10px; font-size:14px"><b>Important:</b> a pharmacist may refuse or ask for changes if a prescription is unclear, expired, or not valid. In an emergency, go to the nearest health facility. Do not wait for an online reply.</p>
+      <p style="background:#fff3cd; border-radius:8px; padding:10px; font-size:14px"><b>Important:</b> a pharmacist may refuse or ask for changes if a prescription is unclear, expired, or not valid.</p>
 
-      <p><b>Privacy:</b> your information is saved in your own online account. Other users cannot see it.</p>
+      <p><b>Privacy:</b> your requests are visible only to you and the pharmacist.</p>
     </div>
   </div>
 
