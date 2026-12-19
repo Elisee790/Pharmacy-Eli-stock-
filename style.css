@@ -142,3 +142,6 @@ input[type=checkbox] { width: auto; margin: 0 8px 0 0; }
 .order .small { font-size: 12px; color: #607d8b; }
 .order .note { background: #e6f2e6; border-radius: 6px; padding: 8px; margin-top: 6px; }
 .small { font-size: 12px; color: #607d8b; }
+.tiny { padding: 8px 10px; font-size: 13px; }
+.warn { background: #ffcdd2; border-radius: 6px; padding: 8px; margin-top: 6px; font-size: 14px; }
+.pay { background: #fff3cd; border-radius: 6px; padding: 8px; margin-top: 6px; font-size: 14px; }
